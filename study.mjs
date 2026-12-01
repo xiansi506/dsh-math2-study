@@ -84,7 +84,7 @@ function dayOfOccurrence(occurredAt, timeZone) {
   return dayPattern.test(occurredAt) ? occurredAt : localDay(new Date(occurredAt), timeZone);
 }
 
-function recentAttempts(attempts, timeZone, limit) {
+function recentAttempts(attempts, timeZone, limit = Infinity) {
   return attempts.map(attempt => {
     const { occurredAt } = attemptTimes(attempt);
     return { attempt, day: dayOfOccurrence(occurredAt, timeZone) ?? '', time: occurredAt ?? '' };
@@ -423,6 +423,47 @@ function reviewSummary(review, question) {
   };
 }
 
+function obsidianSnapshotOf(data) {
+  const zone = data.profile.timeZone ?? defaultTimeZone;
+  const included = new Set(data.errors.map(error => error.questionId));
+  const questions = new Map(data.questions.map(question => [question.id, question]));
+  const reviews = new Map();
+  for (const review of data.reviews) {
+    included.add(review.questionId);
+    if (!reviewOpen(review)) continue;
+    const current = reviews.get(review.questionId);
+    if (!current || review.due < current.due || (review.due === current.due && review.priority < current.priority)) {
+      reviews.set(review.questionId, review);
+    }
+  }
+  const attempts = new Map();
+  for (const attempt of data.attempts) {
+    if (wrongResults.has(attempt.result)) included.add(attempt.questionId);
+    const rows = attempts.get(attempt.questionId) ?? [];
+    rows.push(attempt);
+    attempts.set(attempt.questionId, rows);
+  }
+  return {
+    revision: data.revision,
+    questions: data.questions.filter(question => included.has(question.id)).map(question => {
+      const { id, title, chapter, statement, source, sourceNumber, createdAt } = question;
+      const review = reviews.get(id);
+      const assigned = review && questions.get(reviewQuestionId(review));
+      return {
+        id, title: title ?? id, chapter, statement, createdAt, source: source ?? null, sourceNumber: sourceNumber ?? null,
+        attempts: recentAttempts(attempts.get(id) ?? [], zone).map(attempt => ({
+          id: attempt.id, result: attempt.result, date: dayOfOccurrence(attemptTimes(attempt).occurredAt, zone),
+          answer: attempt.answer, diagnostic: attempt.diagnostic ?? null, confirmedCause: attempt.confirmedCause ?? null,
+        })),
+        review: review ? {
+          id: review.id, status: review.status, due: review.due, priority: review.priority, minutes: review.minutes,
+          title: review.title ?? assigned.title ?? assigned.id, assignedQuestionId: assigned.id, assignedStatement: assigned.statement,
+        } : null,
+      };
+    }),
+  };
+}
+
 function dashboardOf(data, now) {
   const zone = data.profile.timeZone ?? defaultTimeZone;
   const today = localDay(now, zone);
@@ -514,6 +555,7 @@ export function createStudyStore(file) {
 
   return {
     dashboard: (now = new Date()) => dashboardOf(read(), now),
+    readObsidianSnapshot: () => obsidianSnapshotOf(read()),
     readDashboardDetail(id) {
       if (typeof id !== 'string' || !/^[AR]-\d{4,}$/.test(id)) return null;
       const data = read();

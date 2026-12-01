@@ -12,7 +12,7 @@ const snapshot = {
   recent: [{ id: 'A-0001', title: 'Attempt', chapter: 'GS01', result: 'wrong' }],
 };
 
-function mountClient(fetch) {
+function mountClient(fetch, windowOverrides = {}) {
   let active;
   let bundle;
   const React = {
@@ -26,7 +26,7 @@ function mountClient(fetch) {
     useState(value) {
       const view = active;
       const slot = view.cursor++;
-      const state = view.hooks[slot] ??= { value };
+      const state = view.hooks[slot] ??= { value: typeof value === 'function' ? value() : value };
       return [state.value, update => {
         view.updates++;
         state.value = typeof update === 'function' ? update(state.value) : update;
@@ -48,6 +48,7 @@ function mountClient(fetch) {
     window: {
       __ModuleLoader__: { load(spec) { bundle = spec.factory(() => React); } },
       __DSH_TRANSPORT__: { fetch }, setInterval() { return 1; }, clearInterval() {},
+      ...windowOverrides,
     },
   });
   let Dashboard;
@@ -173,5 +174,61 @@ test('a mismatched detail is rejected and retry opens the assigned variant', asy
   const commandView = client.mount(command.type, command.props).render();
   assert.equal(find(commandView, entry => entry.type === 'input').props.value, '开始复习 R-0001');
   task.detail.dispose();
+  dashboard.dispose();
+});
+
+test('Obsidian sync chooses a vault, requires submission, and remembers successful paths', async () => {
+  const vaultPath = 'C:\\Study\\Math Vault';
+  const posts = [];
+  const storage = new Map();
+  const client = mountClient(async (url, request) => {
+    if (url.endsWith('/dashboard')) return json(snapshot);
+    posts.push({ url, method: request.method, credentials: request.credentials, body: JSON.parse(request.body) });
+    return posts.length === 1
+      ? { ok: false, json: async () => ({ error: 'invalid_vault' }) }
+      : json({ synced: 3, skipped: 1 });
+  }, {
+    __DSH_DIRECTORY_PICKER__: { async pick() { return vaultPath; } },
+    localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value) },
+  });
+  const dashboard = client.start();
+  dashboard.render();
+  dashboard.commit();
+
+  const trigger = { isConnected: true, focusCalls: 0, focus() { this.focusCalls++; } };
+  const open = () => {
+    button(dashboard.render(), 'obsidianSync').props.onClick({ currentTarget: trigger });
+    const element = find(dashboard.render(), entry => entry.props?.trigger === trigger);
+    const modal = client.mount(element.type, element.props);
+    const tree = modal.render();
+    tree.props.ref.current = { showModal() {}, close() {} };
+    find(tree, entry => entry.type === 'input').props.ref.current = { focus() {} };
+    modal.commit();
+    return modal;
+  };
+  const modal = open();
+  assert.equal(button(modal.render(), 'obsidianSubmit').props.disabled, true);
+  await button(modal.render(), 'obsidianChoose').props.onClick();
+  assert.equal(find(modal.render(), entry => entry.type === 'input').props.value, vaultPath);
+  assert.equal(posts.length, 0);
+
+  const submit = () => find(modal.render(), entry => entry.type === 'form').props.onSubmit({ preventDefault() {} });
+  await submit();
+  assert.equal(find(modal.render(), entry => entry.props?.role === 'alert').children[0], 'obsidianInvalidVault');
+  assert.equal(storage.size, 0);
+
+  await submit();
+  assert.deepEqual(posts[1], {
+    url: 'api/dsh-math2-study/obsidian', method: 'POST', credentials: 'same-origin', body: { vaultPath },
+  });
+  assert.equal(find(modal.render(), entry => entry.props?.role === 'status').children[0], 'obsidianDone obsidianSkipped');
+  assert.deepEqual([...storage.values()], [vaultPath]);
+  modal.render().props.onCancel({ preventDefault() {} });
+  modal.dispose();
+  assert.equal(trigger.focusCalls, 1);
+
+  const reopened = open();
+  assert.equal(find(reopened.render(), entry => entry.type === 'input').props.value, vaultPath);
+  reopened.dispose();
   dashboard.dispose();
 });

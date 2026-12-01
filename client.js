@@ -26,6 +26,16 @@ window.__ModuleLoader__.load({
         reviewCommand: '复习指令',
         copyReview: '复制复习指令', copiedReview: '复习指令已复制', manualCopy: '请手动复制选中的指令。',
         reviewHandoff: '把指令粘贴到使用「考研数学二」预设的会话，继续作答和批改。',
+        obsidianSync: '同步到 Obsidian', obsidianVault: '笔记库根目录', obsidianChoose: '选择文件夹',
+        obsidianHint: '选择运行 DSH 的电脑上的 Obsidian 笔记库。错题卡和今日复习视图会写入 DSH-数学二。',
+        obsidianSubmit: '开始同步', obsidianChoosing: '正在选择文件夹', obsidianWorking: '正在同步错题卡',
+        obsidianDone: '已同步 {count} 张错题卡。', obsidianSkipped: '有 {count} 张同名卡片保留原样。',
+        obsidianInvalidVault: '无法访问笔记库。请选择已在 Obsidian 中打开过的笔记库根目录。',
+        obsidianInvalidRequest: '请填写有效的笔记库绝对路径。',
+        obsidianConflict: '笔记库中已有同名的 DSH-数学二 目录或复习视图。请确认该位置后重试。',
+        obsidianBusy: '另一项同步正在进行，完成后可以重试。',
+        obsidianFailed: '同步未完成，可以重试。',
+        obsidianChooseFailed: '无法打开文件夹选择器，请直接输入笔记库路径。',
       },
       en: {
         panel: 'Study dashboard', heading: 'Math II study', refresh: 'Refresh', loading: 'Loading study records',
@@ -49,6 +59,16 @@ window.__ModuleLoader__.load({
         reviewCommand: 'Review command',
         copyReview: 'Copy review command', copiedReview: 'Review command copied', manualCopy: 'Copy the selected command manually.',
         reviewHandoff: 'Paste the command into a session using the 考研数学二 preset to continue and submit your answer.',
+        obsidianSync: 'Sync to Obsidian', obsidianVault: 'Vault root folder', obsidianChoose: 'Choose folder',
+        obsidianHint: 'Select an Obsidian vault on the computer running DSH. Problem notes and the due review view will be saved in DSH-数学二.',
+        obsidianSubmit: 'Start sync', obsidianChoosing: 'Choosing a folder', obsidianWorking: 'Syncing problem notes',
+        obsidianDone: 'Synced {count} problem notes.', obsidianSkipped: 'Kept {count} notes with matching names as they were.',
+        obsidianInvalidVault: 'Could not access the vault. Select the root folder of a vault you have opened in Obsidian.',
+        obsidianInvalidRequest: 'Enter a valid absolute vault path.',
+        obsidianConflict: 'The vault already contains a DSH-数学二 folder or review view with the same name. Check that location and retry.',
+        obsidianBusy: 'Another sync is running. Retry when it finishes.',
+        obsidianFailed: 'Sync did not finish. You can try again.',
+        obsidianChooseFailed: 'Could not open the folder picker. Enter the vault path directly.',
       },
     };
 
@@ -63,6 +83,7 @@ window.__ModuleLoader__.load({
       .m2-button{border:1px solid var(--m2-line);border-radius:8px;padding:7px 10px;background:var(--m2-card);color:var(--m2-text);font:inherit;font-size:12px;white-space:nowrap;cursor:pointer}
       .m2-button:hover,.m2-button[aria-pressed=true]{color:var(--m2-accent);background:var(--m2-accent-soft);border-color:transparent}.m2-button:focus-visible{outline:2px solid var(--m2-accent);outline-offset:2px}
       .m2-button:disabled{opacity:.6;cursor:default}.m2-filters{display:flex;flex-wrap:wrap;gap:4px}
+      .m2-heading .m2-filters{justify-content:flex-end}
       .m2-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
       .m2-card,.m2-stat,.m2-notice{background:var(--m2-card);border:1px solid var(--m2-line);border-radius:13px;padding:16px;min-width:0}
       .m2-stat strong{display:block;font-size:30px;line-height:1.25;font-weight:730;font-variant-numeric:tabular-nums;margin-top:6px}.m2-stat small{font-size:13px;font-weight:500;color:var(--m2-muted)}
@@ -113,13 +134,15 @@ window.__ModuleLoader__.load({
       return h('span', { style: { fontSize: 12 } }, t(phase === 'result' ? 'writeSettled' : 'writeInProgress'));
     }
 
-    async function studyGet(path, signal) {
+    function studyRequest(path, request) {
       const url = `api/dsh-math2-study/${path}`;
-      const options = { method: 'GET', credentials: 'same-origin', cache: 'no-store', signal };
+      const options = { credentials: 'same-origin', cache: 'no-store', ...request };
       const transport = window.__DSH_TRANSPORT__;
-      const response = transport?.fetch
-        ? await transport.fetch(url, options)
-        : await window.fetch(new URL(url, document.baseURI), options);
+      return transport?.fetch ? transport.fetch(url, options) : window.fetch(new URL(url, document.baseURI), options);
+    }
+
+    async function studyGet(path, signal) {
+      const response = await studyRequest(path, { method: 'GET', signal });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return response.json();
     }
@@ -287,6 +310,99 @@ window.__ModuleLoader__.load({
             : h('p', { role: 'status' }, t('detailLoading'))));
     }
 
+    const vaultStorageKey = 'dsh-math2-study:obsidian-vault';
+    const obsidianErrors = {
+      invalid_vault: 'obsidianInvalidVault',
+      invalid_request: 'obsidianInvalidRequest',
+      vault_conflict: 'obsidianConflict',
+      sync_busy: 'obsidianBusy',
+      sync_failed: 'obsidianFailed',
+    };
+
+    function ObsidianDialog({ t, trigger, dismiss }) {
+      const dialog = useRef(null);
+      const pathInput = useRef(null);
+      const [vaultPath, setVaultPath] = useState(() => {
+        try { return window.localStorage?.getItem(vaultStorageKey) ?? ''; }
+        catch { return ''; }
+      });
+      const [status, setStatus] = useState(null);
+      const pending = status?.key === 'obsidianWorking' || status?.key === 'obsidianChoosing';
+      const picker = window.__DSH_DIRECTORY_PICKER__;
+
+      useEffect(() => {
+        const modal = dialog.current;
+        modal.showModal();
+        pathInput.current.focus();
+        return () => {
+          modal.close();
+          if (trigger.isConnected) trigger.focus({ preventScroll: true });
+        };
+      }, [trigger]);
+
+      async function choose() {
+        setStatus({ key: 'obsidianChoosing' });
+        try {
+          const selected = await picker.pick();
+          if (typeof selected === 'string') setVaultPath(selected);
+          setStatus(null);
+        } catch {
+          setStatus({ key: 'obsidianChooseFailed', error: true });
+        }
+        pathInput.current?.focus();
+      }
+
+      async function sync(event) {
+        event.preventDefault();
+        const path = vaultPath.trim();
+        if (pending || !path) return;
+        setStatus({ key: 'obsidianWorking' });
+        try {
+          const response = await studyRequest('obsidian', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vaultPath: path }),
+          });
+          const result = await response.json();
+          if (!response.ok) {
+            const key = Object.hasOwn(obsidianErrors, result?.error) ? obsidianErrors[result.error] : 'obsidianFailed';
+            setStatus({ key, error: true });
+            return;
+          }
+          if (![result?.synced, result?.skipped].every(count => Number.isSafeInteger(count) && count >= 0)) {
+            throw new Error('Invalid Obsidian sync result');
+          }
+          try { window.localStorage?.setItem(vaultStorageKey, path); } catch { /* The sync itself succeeded. */ }
+          setStatus({ key: 'obsidianDone', count: result.synced, skipped: result.skipped });
+        } catch {
+          setStatus({ key: 'obsidianFailed', error: true });
+        }
+      }
+
+      return h('dialog', {
+        ref: dialog, className: 'm2-dialog', 'aria-labelledby': 'm2-obsidian-title',
+        'aria-describedby': 'm2-obsidian-hint',
+        onCancel: event => { event.preventDefault(); if (!pending) dismiss(); },
+      },
+      h('header', { className: 'm2-detail-header' }, h('h2', { id: 'm2-obsidian-title' }, t('obsidianSync')),
+        h('button', { className: 'm2-button', type: 'button', disabled: pending, onClick: dismiss }, t('close'))),
+      h('form', { className: 'm2-detail-body', onSubmit: sync },
+        h('p', { id: 'm2-obsidian-hint', className: 'm2-subtle' }, t('obsidianHint')),
+        h('div', { className: 'm2-detail-section' },
+          h('label', { htmlFor: 'm2-vault-path' }, t('obsidianVault')),
+          h('div', { className: 'm2-command' },
+            h('input', { id: 'm2-vault-path', ref: pathInput, value: vaultPath, required: true,
+              disabled: pending, autoComplete: 'off', spellCheck: false,
+              onChange: event => { setVaultPath(event.currentTarget.value); setStatus(null); } }),
+            typeof picker?.pick === 'function' && h('button', {
+              className: 'm2-button', type: 'button', disabled: pending, onClick: choose,
+            }, t('obsidianChoose')))),
+        h('div', { className: 'm2-command' }, h('button', {
+          className: 'm2-button', type: 'submit', disabled: pending || !vaultPath.trim(),
+        }, t('obsidianSubmit'))),
+        status && h('p', { className: status.error ? 'm2-error' : 'm2-subtle', role: status.error ? 'alert' : 'status' },
+          t(status.key).replace('{count}', status.count ?? '') +
+          (status.skipped ? ` ${t('obsidianSkipped').replace('{count}', status.skipped)}` : ''))));
+    }
+
     function Dashboard({ t }) {
       const [snapshot, setSnapshot] = useState(null);
       const [error, setError] = useState(false);
@@ -295,6 +411,7 @@ window.__ModuleLoader__.load({
       const [days, setDays] = useState(14);
       const [group, setGroup] = useState('');
       const [selection, setSelection] = useState(null);
+      const [obsidianTrigger, setObsidianTrigger] = useState(null);
       const heading = useRef(null);
       const refresh = useCallback(() => { setLoading(true); setRequest(value => value + 1); }, []);
       const dismiss = useCallback(() => setSelection(null), []);
@@ -334,13 +451,17 @@ window.__ModuleLoader__.load({
       ];
       return h('div', { className: 'm2-page' }, h('style', null, styles),
         selection && h(DetailDialog, { key: selection.id, selection, fallback: heading, dismiss, timeZone: snapshot?.timeZone, t }),
+        obsidianTrigger && h(ObsidianDialog, { trigger: obsidianTrigger, t, dismiss: () => setObsidianTrigger(null) }),
         h('div', { className: 'm2-wrap' },
           h('header', { className: 'm2-heading' },
             h('div', null, h('div', { className: 'm2-kicker' }, t('panel')), h('h1', { ref: heading, tabIndex: -1 }, t('heading')),
               snapshot && h('div', { className: 'm2-goals m2-subtle' },
                 snapshot.target.examYear && h('span', null, `${t('examYear')} ${snapshot.target.examYear}`),
                 snapshot.target.score !== null && h('span', null, `${t('score')} ${snapshot.target.score}`))),
-            h('button', { className: 'm2-button', type: 'button', disabled: loading, onClick: refresh }, t('refresh'))),
+            h('div', { className: 'm2-filters' },
+              h('button', { className: 'm2-button', type: 'button',
+                onClick: event => setObsidianTrigger(event.currentTarget) }, t('obsidianSync')),
+              h('button', { className: 'm2-button', type: 'button', disabled: loading, onClick: refresh }, t('refresh')))),
           error && h('div', { className: 'm2-notice m2-error', role: 'status' }, t(snapshot ? 'stale' : 'failure')),
           !snapshot && loading && h('div', { className: 'm2-notice', role: 'status' }, t('loading')),
           snapshot && !snapshot.initialized && h('div', { className: 'm2-notice' },
