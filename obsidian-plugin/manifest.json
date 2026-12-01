@@ -1,0 +1,10 @@
+{
+  "id": "dsh-math2-study-companion",
+  "name": "DSH 数学二复习",
+  "version": "1.3.0",
+  "minAppVersion": "1.7.2",
+  "description": "在 Obsidian 查看数学二到期题，向 DeepSeek Harness 交接作答。",
+  "author": "xiansi506",
+  "authorUrl": "https://github.com/xiansi506",
+  "isDesktopOnly": true
+}

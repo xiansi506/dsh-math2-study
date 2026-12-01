@@ -21,7 +21,11 @@ const source = { chapter: 'GS01', title: '重要极限', statement: '求 $\\lim_
 
 test('Obsidian 读空库不会创建学习库', t => {
   const { file, store } = fixture(t);
-  assert.deepEqual(store.readObsidianSnapshot(), { revision: 0, questions: [] });
+  const snapshot = store.readObsidianSnapshot();
+  assert.equal(snapshot.revision, 0);
+  assert.deepEqual(snapshot.questions, []);
+  assert.deepEqual(snapshot.reviewQueue.tasks, []);
+  assert.deepEqual(snapshot.reviewQueue.results, {});
   assert.equal(existsSync(file), false);
 });
 

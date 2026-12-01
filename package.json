@@ -1,6 +1,6 @@
 {
   "name": "dsh-math2-study",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "description": "Math II tutor and learning dashboard for DeepSeek Harness.",
@@ -14,7 +14,8 @@
     "./locale/*.json": "./locale/*.json"
   },
   "files": [
-    "index.mjs", "tools.mjs", "study.mjs", "obsidian.mjs", "client.js", "cordis.patch.yml",
+    "index.mjs", "tools.mjs", "study.mjs", "obsidian.mjs", "obsidian-binding.mjs", "obsidian-inbox.mjs",
+    "obsidian-dispatch.mjs", "client.js", "cordis.patch.yml",
     "guidance", "locale", "icon.png", "README.md"
   ],
   "dsh": {
@@ -30,5 +31,5 @@
       ]
     }
   },
-  "scripts": { "test": "node --test tests/*.test.mjs" }
+  "scripts": { "test": "node --test tests/*.test.mjs obsidian-plugin/test.cjs" }
 }

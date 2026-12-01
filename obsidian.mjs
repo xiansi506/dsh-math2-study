@@ -64,7 +64,7 @@ async function statIfPresent(path) {
   }
 }
 
-async function exportDirectory(vaultPath) {
+export async function resolveObsidianDirectory(vaultPath, { create = false } = {}) {
   let root;
   try {
     if (!isAbsolute(vaultPath)) throw new Error('Expected an absolute path');
@@ -76,12 +76,14 @@ async function exportDirectory(vaultPath) {
     throw new ObsidianSyncError('invalid_vault');
   }
   const dir = join(root, folder);
-  try {
-    await mkdir(dir);
-  } catch (error) {
-    if (error.code !== 'EEXIST') throw error;
+  if (create) {
+    try {
+      await mkdir(dir);
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+    }
   }
-  if (!(await lstat(dir)).isDirectory()) throw new ObsidianSyncError('vault_conflict');
+  if (!(await statIfPresent(dir))?.isDirectory()) throw new ObsidianSyncError('vault_conflict');
   return dir;
 }
 
@@ -121,7 +123,9 @@ function cardContent(question, marker) {
   }
   if (attempts.length) lines.push('', '## 作答历史');
   for (const attempt of attempts) {
-    lines.push('', '### ' + [attempt.id, attempt.date ?? '日期未知', resultLabels[attempt.result] ?? '未核验'].join(' · '));
+    const summary = [attempt.id, attempt.date ?? '日期未知', resultLabels[attempt.result] ?? '未核验'];
+    if (attempt.variantQuestionId) summary.push('变式 ' + attempt.variantQuestionId);
+    lines.push('', '### ' + summary.join(' · '));
     if (attempt.answer) lines.push('', text(attempt.answer));
     if (attempt.diagnostic) lines.push('', '诊断 · ' + text(attempt.diagnostic));
     if (attempt.confirmedCause) lines.push('', '已确认错因 · ' + text(attempt.confirmedCause));
@@ -179,8 +183,29 @@ async function publishFile(dir, path, content, previous) {
   }
 }
 
-export async function syncObsidian(vaultPath, { questions }) {
-  const dir = await exportDirectory(vaultPath);
+async function syncReviewQueue(dir, queue) {
+  const path = join(dir, '复习队列.json');
+  const exists = await statIfPresent(path);
+  let previous;
+  if (exists) {
+    previous = exists.isFile() ? await readFile(path, 'utf8') : '';
+    try {
+      const current = JSON.parse(previous);
+      if (current.version !== queue.version || current.kind !== queue.kind || current.scope !== queue.scope) {
+        throw new Error('Unmanaged review queue');
+      }
+    } catch {
+      throw new ObsidianSyncError('vault_conflict');
+    }
+  }
+  const content = JSON.stringify(queue, null, 2) + '\n';
+  if (content !== previous && !(await publishFile(dir, path, content, previous))) {
+    throw new ObsidianSyncError('vault_conflict');
+  }
+}
+
+export async function syncObsidian(vaultPath, { questions, reviewQueue }) {
+  const dir = await resolveObsidianDirectory(vaultPath, { create: true });
   const basePath = join(dir, '今日复习.base');
   if (await statIfPresent(basePath) || !(await publishFile(dir, basePath, reviewBase))) {
     const previous = (await lstat(basePath)).isFile() ? await readFile(basePath, 'utf8') : '';
@@ -189,6 +214,7 @@ export async function syncObsidian(vaultPath, { questions }) {
       throw new ObsidianSyncError('vault_conflict');
     }
   }
+  if (reviewQueue) await syncReviewQueue(dir, reviewQueue);
   let synced = 0;
   for (const question of questions) if (await syncCard(dir, question)) synced += 1;
   return { synced, skipped: questions.length - synced };

@@ -30,12 +30,26 @@ window.__ModuleLoader__.load({
         obsidianHint: '选择运行 DSH 的电脑上的 Obsidian 笔记库。错题卡和今日复习视图会写入 DSH-数学二。',
         obsidianSubmit: '开始同步', obsidianChoosing: '正在选择文件夹', obsidianWorking: '正在同步错题卡',
         obsidianDone: '已同步 {count} 张错题卡。', obsidianSkipped: '有 {count} 张同名卡片保留原样。',
+        obsidianAutomatic: 'DSH 运行时会自动更新这个笔记库。',
+        obsidianDisconnect: '停止自动同步', obsidianDisconnecting: '正在停止自动同步',
+        obsidianDisconnected: '已停止自动同步，已导出的笔记仍可使用。',
         obsidianInvalidVault: '无法访问笔记库。请选择已在 Obsidian 中打开过的笔记库根目录。',
         obsidianInvalidRequest: '请填写有效的笔记库绝对路径。',
         obsidianConflict: '笔记库中已有同名的 DSH-数学二 目录或复习视图。请确认该位置后重试。',
         obsidianBusy: '另一项同步正在进行，完成后可以重试。',
         obsidianFailed: '同步未完成，可以重试。',
         obsidianChooseFailed: '无法打开文件夹选择器，请直接输入笔记库路径。',
+        obsidianInbox: 'Obsidian 待批改', obsidianInboxEmpty: '在 Obsidian 提交的作答会列在这里。',
+        obsidianInboxSend: '交给 DSH 批改', obsidianInboxSending: '正在送交批改',
+        obsidianInboxAccepted: '已交给 DSH，等待批改。',
+        obsidianInboxLoadFailed: '暂时无法读取待批改列表。', obsidianInboxNotBound: '请先通过「同步到 Obsidian」绑定笔记库。',
+        obsidianInboxDraftMissing: '这份作答已不在待批改列表中，请刷新。',
+        obsidianInboxDraftChanged: '复习任务已更新。请在 Obsidian 重新打开这道题并提交。',
+        obsidianInboxDispatchBusy: 'DSH 正在送交批改，可以稍后重试。',
+        obsidianInboxSessionUnavailable: '当前无法启动批改会话，可以复制指令到「考研数学二」会话。',
+        obsidianInboxDispatchFailed: '暂时无法送交批改。可以重试或复制指令。',
+        obsidianGradeCommand: '批改指令', obsidianGradeCopy: '复制批改指令', obsidianGradeCopied: '批改指令已复制',
+        obsidianGradeHandoff: '把指令粘贴到使用「考研数学二」预设的会话。DSH 会读取这份作答。',
       },
       en: {
         panel: 'Study dashboard', heading: 'Math II study', refresh: 'Refresh', loading: 'Loading study records',
@@ -63,12 +77,26 @@ window.__ModuleLoader__.load({
         obsidianHint: 'Select an Obsidian vault on the computer running DSH. Problem notes and the due review view will be saved in DSH-数学二.',
         obsidianSubmit: 'Start sync', obsidianChoosing: 'Choosing a folder', obsidianWorking: 'Syncing problem notes',
         obsidianDone: 'Synced {count} problem notes.', obsidianSkipped: 'Kept {count} notes with matching names as they were.',
+        obsidianAutomatic: 'DSH automatically updates this vault while it is running.',
+        obsidianDisconnect: 'Stop automatic sync', obsidianDisconnecting: 'Stopping automatic sync',
+        obsidianDisconnected: 'Automatic sync stopped. Exported notes are still available.',
         obsidianInvalidVault: 'Could not access the vault. Select the root folder of a vault you have opened in Obsidian.',
         obsidianInvalidRequest: 'Enter a valid absolute vault path.',
         obsidianConflict: 'The vault already contains a DSH-数学二 folder or review view with the same name. Check that location and retry.',
         obsidianBusy: 'Another sync is running. Retry when it finishes.',
         obsidianFailed: 'Sync did not finish. You can try again.',
         obsidianChooseFailed: 'Could not open the folder picker. Enter the vault path directly.',
+        obsidianInbox: 'Obsidian answers to grade', obsidianInboxEmpty: 'Answers submitted from Obsidian appear here.',
+        obsidianInboxSend: 'Send to DSH for grading', obsidianInboxSending: 'Sending for grading',
+        obsidianInboxAccepted: 'Sent to DSH for grading.',
+        obsidianInboxLoadFailed: 'Could not load answers to grade.', obsidianInboxNotBound: 'Use “Sync to Obsidian” to connect a vault first.',
+        obsidianInboxDraftMissing: 'This answer is no longer in the inbox. Refresh the dashboard.',
+        obsidianInboxDraftChanged: 'The review task changed. Reopen the problem in Obsidian and submit again.',
+        obsidianInboxDispatchBusy: 'DSH is sending an answer for grading. Retry in a moment.',
+        obsidianInboxSessionUnavailable: 'Could not start a grading session. Copy the command to a Math II session.',
+        obsidianInboxDispatchFailed: 'Could not send the answer for grading. Retry or copy the command.',
+        obsidianGradeCommand: 'Grading command', obsidianGradeCopy: 'Copy grading command', obsidianGradeCopied: 'Grading command copied',
+        obsidianGradeHandoff: 'Paste the command in a session using the 考研数学二 preset. DSH will read the answer.',
       },
     };
 
@@ -98,6 +126,8 @@ window.__ModuleLoader__.load({
       .m2-legend{display:flex;gap:16px;flex-wrap:wrap;margin-top:10px}.m2-legend span{display:inline-flex;align-items:center;gap:6px}.m2-dot{width:8px;height:8px;border-radius:50%;background:var(--m2-accent-soft);border:1px solid var(--m2-line)}.m2-dot.on{background:var(--m2-accent)}
       .m2-list{list-style:none;margin:0;padding:0;display:grid}.m2-lineitem{padding:9px 0;border-top:1px solid var(--m2-line);font-size:13px}.m2-lineitem:first-child{border-top:0}
       .m2-lineitem>div{min-width:0;overflow-wrap:anywhere}.m2-lineitem strong{display:block;overflow-wrap:anywhere;font-weight:610}
+      .m2-draft+.m2-draft{border-top:1px solid var(--m2-line)}
+      .m2-draft-preview{margin:5px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
       .m2-row-actions,.m2-detail-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
       .m2-row-actions{flex-shrink:0;justify-content:flex-end;max-width:58%}
       .m2-pill{background:var(--m2-bg);color:var(--m2-muted);border-radius:999px;font-size:11px;padding:4px 7px;white-space:nowrap;display:inline-block}
@@ -201,14 +231,14 @@ window.__ModuleLoader__.load({
         h('h3', null, title), h('p', { className: 'm2-detail-text' }, text));
     }
 
-    function ReviewCommand({ id, t }) {
+    function ReviewCommand({ id, t, draft = false }) {
       const input = useRef(null);
       const [status, setStatus] = useState(null);
-      const command = `开始复习 ${id}`;
+      const command = draft ? '批改 Obsidian 作答 ' + id : '开始复习 ' + id;
       async function copy() {
         try {
           await window.navigator.clipboard.writeText(command);
-          setStatus('copiedReview');
+          setStatus(draft ? 'obsidianGradeCopied' : 'copiedReview');
         } catch {
           input.current?.focus();
           input.current?.select();
@@ -216,10 +246,10 @@ window.__ModuleLoader__.load({
         }
       }
       return h('div', { className: 'm2-detail-section' },
-        h('p', { className: 'm2-subtle' }, t('reviewHandoff')),
+        h('p', { className: 'm2-subtle' }, t(draft ? 'obsidianGradeHandoff' : 'reviewHandoff')),
         h('div', { className: 'm2-command' },
-          h('input', { ref: input, readOnly: true, value: command, 'aria-label': t('reviewCommand') }),
-          h('button', { className: 'm2-button', type: 'button', onClick: copy }, t('copyReview'))),
+          h('input', { ref: input, readOnly: true, value: command, 'aria-label': t(draft ? 'obsidianGradeCommand' : 'reviewCommand') }),
+          h('button', { className: 'm2-button', type: 'button', onClick: copy }, t(draft ? 'obsidianGradeCopy' : 'copyReview'))),
         h('p', { className: 'm2-subtle', role: 'status' }, status ? t(status) : ''));
     }
 
@@ -319,15 +349,18 @@ window.__ModuleLoader__.load({
       sync_failed: 'obsidianFailed',
     };
 
-    function ObsidianDialog({ t, trigger, dismiss }) {
+    function ObsidianDialog({ t, trigger, dismiss, onBindingChange }) {
       const dialog = useRef(null);
       const pathInput = useRef(null);
+      const edited = useRef(false);
+      const bindingWrite = useRef(false);
       const [vaultPath, setVaultPath] = useState(() => {
         try { return window.localStorage?.getItem(vaultStorageKey) ?? ''; }
         catch { return ''; }
       });
+      const [boundVault, setBoundVault] = useState(null);
       const [status, setStatus] = useState(null);
-      const pending = status?.key === 'obsidianWorking' || status?.key === 'obsidianChoosing';
+      const pending = ['obsidianWorking', 'obsidianChoosing', 'obsidianDisconnecting'].includes(status?.key);
       const picker = window.__DSH_DIRECTORY_PICKER__;
 
       useEffect(() => {
@@ -340,11 +373,25 @@ window.__ModuleLoader__.load({
         };
       }, [trigger]);
 
+      useEffect(() => {
+        const controller = new AbortController();
+        studyGet('obsidian', controller.signal).then(result => {
+          if (controller.signal.aborted || bindingWrite.current ||
+              typeof result?.vaultPath !== 'string' || !result.vaultPath) return;
+          setBoundVault(result.vaultPath);
+          if (!edited.current) setVaultPath(result.vaultPath);
+        }).catch(() => {});
+        return () => controller.abort();
+      }, []);
+
       async function choose() {
         setStatus({ key: 'obsidianChoosing' });
         try {
           const selected = await picker.pick();
-          if (typeof selected === 'string') setVaultPath(selected);
+          if (typeof selected === 'string') {
+            edited.current = true;
+            setVaultPath(selected);
+          }
           setStatus(null);
         } catch {
           setStatus({ key: 'obsidianChooseFailed', error: true });
@@ -356,6 +403,7 @@ window.__ModuleLoader__.load({
         event.preventDefault();
         const path = vaultPath.trim();
         if (pending || !path) return;
+        edited.current = true;
         setStatus({ key: 'obsidianWorking' });
         try {
           const response = await studyRequest('obsidian', {
@@ -370,8 +418,36 @@ window.__ModuleLoader__.load({
           if (![result?.synced, result?.skipped].every(count => Number.isSafeInteger(count) && count >= 0)) {
             throw new Error('Invalid Obsidian sync result');
           }
+          bindingWrite.current = true;
           try { window.localStorage?.setItem(vaultStorageKey, path); } catch { /* The sync itself succeeded. */ }
+          setVaultPath(path);
+          setBoundVault(path);
           setStatus({ key: 'obsidianDone', count: result.synced, skipped: result.skipped });
+          onBindingChange();
+        } catch {
+          setStatus({ key: 'obsidianFailed', error: true });
+        }
+      }
+
+      async function disconnect() {
+        if (pending || !boundVault) return;
+        edited.current = true;
+        setStatus({ key: 'obsidianDisconnecting' });
+        try {
+          const response = await studyRequest('obsidian', {
+            method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: '{}',
+          });
+          const result = await response.json();
+          if (!response.ok || result?.vaultPath !== null) {
+            const key = Object.hasOwn(obsidianErrors, result?.error) ? obsidianErrors[result.error] : 'obsidianFailed';
+            setStatus({ key, error: true });
+            return;
+          }
+          bindingWrite.current = true;
+          try { window.localStorage?.removeItem(vaultStorageKey); } catch { /* The binding was already removed. */ }
+          setBoundVault(null);
+          setStatus({ key: 'obsidianDisconnected' });
+          onBindingChange();
         } catch {
           setStatus({ key: 'obsidianFailed', error: true });
         }
@@ -391,16 +467,108 @@ window.__ModuleLoader__.load({
           h('div', { className: 'm2-command' },
             h('input', { id: 'm2-vault-path', ref: pathInput, value: vaultPath, required: true,
               disabled: pending, autoComplete: 'off', spellCheck: false,
-              onChange: event => { setVaultPath(event.currentTarget.value); setStatus(null); } }),
+              onChange: event => { edited.current = true; setVaultPath(event.currentTarget.value); setStatus(null); } }),
             typeof picker?.pick === 'function' && h('button', {
               className: 'm2-button', type: 'button', disabled: pending, onClick: choose,
             }, t('obsidianChoose')))),
-        h('div', { className: 'm2-command' }, h('button', {
-          className: 'm2-button', type: 'submit', disabled: pending || !vaultPath.trim(),
-        }, t('obsidianSubmit'))),
+        h('div', { className: 'm2-command' },
+          h('button', { className: 'm2-button', type: 'submit', disabled: pending || !vaultPath.trim() }, t('obsidianSubmit')),
+          boundVault && h('button', { className: 'm2-button', type: 'button', disabled: pending, onClick: disconnect },
+            t('obsidianDisconnect'))),
+        boundVault && vaultPath === boundVault && h('p', { className: 'm2-subtle' }, t('obsidianAutomatic')),
         status && h('p', { className: status.error ? 'm2-error' : 'm2-subtle', role: status.error ? 'alert' : 'status' },
           t(status.key).replace('{count}', status.count ?? '') +
           (status.skipped ? ` ${t('obsidianSkipped').replace('{count}', status.skipped)}` : ''))));
+    }
+
+    const inboxErrors = {
+      vault_not_bound: 'obsidianInboxNotBound',
+      draft_not_found: 'obsidianInboxDraftMissing',
+      draft_changed: 'obsidianInboxDraftChanged',
+      session_unavailable: 'obsidianInboxSessionUnavailable',
+      dispatch_busy: 'obsidianInboxDispatchBusy',
+      dispatch_failed: 'obsidianInboxDispatchFailed',
+    };
+    const draftIdPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+    function ObsidianInbox({ t, timeZone, request }) {
+      const [inbox, setInbox] = useState(null);
+      const [loadError, setLoadError] = useState(null);
+      const [statuses, setStatuses] = useState({});
+      const [reload, setReload] = useState(0);
+      const sent = useRef(new Set());
+
+      useEffect(() => {
+        const controller = new AbortController();
+        let active = false;
+        async function load() {
+          if (active) return;
+          active = true;
+          try {
+            const response = await studyRequest('obsidian-inbox', { method: 'GET', signal: controller.signal });
+            const data = await response.json();
+            if (controller.signal.aborted) return;
+            if (!response.ok) {
+              setLoadError(Object.hasOwn(inboxErrors, data?.error) ? inboxErrors[data.error] : 'obsidianInboxLoadFailed');
+              return;
+            }
+            if (typeof data?.available !== 'boolean' || !Array.isArray(data.drafts)) throw new Error('Invalid Obsidian inbox');
+            setInbox({ ...data, drafts: data.drafts.filter(draft => typeof draft?.id === 'string' && draftIdPattern.test(draft.id)) });
+            setLoadError(null);
+          } catch {
+            if (!controller.signal.aborted) setLoadError('obsidianInboxLoadFailed');
+          } finally {
+            active = false;
+          }
+        }
+        void load();
+        const timer = window.setInterval(load, 15000);
+        return () => { controller.abort(); window.clearInterval(timer); };
+      }, [request, reload]);
+
+      async function send(draftId) {
+        if (sent.current.has(draftId)) return;
+        sent.current.add(draftId);
+        setStatuses(previous => ({ ...previous, [draftId]: { key: 'obsidianInboxSending' } }));
+        try {
+          const response = await studyRequest('obsidian-inbox', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draftId }),
+          });
+          const result = await response.json();
+          if (!response.ok || result?.accepted !== true || typeof result.sessionId !== 'string') {
+            throw new Error(Object.hasOwn(inboxErrors, result?.error) ? inboxErrors[result.error] : 'obsidianInboxDispatchFailed');
+          }
+          setStatuses(previous => ({ ...previous, [draftId]: { key: 'obsidianInboxAccepted' } }));
+          setReload(value => value + 1);
+        } catch (error) {
+          sent.current.delete(draftId);
+          const key = Object.values(inboxErrors).includes(error.message) ? error.message : 'obsidianInboxDispatchFailed';
+          setStatuses(previous => ({ ...previous, [draftId]: { key, error: true } }));
+        }
+      }
+
+      if (!inbox && !loadError) return null;
+      return h(Card, { title: t('obsidianInbox') },
+        loadError && h('p', { className: 'm2-error', role: 'alert' }, t(loadError)),
+        inbox && h(List, { rows: inbox.drafts, empty: t('obsidianInboxEmpty'), render: draft => {
+          const state = statuses[draft.id];
+          const accepted = draft.sessionId || state?.key === 'obsidianInboxAccepted';
+          const offerCommand = !inbox.available ||
+            ['obsidianInboxSessionUnavailable', 'obsidianInboxDispatchFailed'].includes(state?.key);
+          return h('li', { className: 'm2-draft', key: draft.id },
+            h('div', { className: 'm2-lineitem' },
+              h('div', null, h('strong', null, draft.title ?? draft.reviewId),
+                h('span', { className: 'm2-subtle' }, [draft.reviewId,
+                  draft.submittedAt ? timeLabel(draft.submittedAt, timeZone, t) : null].filter(Boolean).join(' · ')),
+                draft.answerPreview && h('p', { className: 'm2-subtle m2-draft-preview' }, draft.answerPreview)),
+              h('div', { className: 'm2-row-actions' },
+                accepted ? h('span', { className: 'm2-subtle', role: 'status' }, t('obsidianInboxAccepted'))
+                  : inbox.available && h('button', { className: 'm2-button', type: 'button',
+                    disabled: state?.key === 'obsidianInboxSending', onClick: () => send(draft.id) }, t('obsidianInboxSend')))),
+            !accepted && state && h('p', { className: state.error ? 'm2-error' : 'm2-subtle',
+              role: state.error ? 'alert' : 'status' }, t(state.key)),
+            !accepted && offerCommand && h(ReviewCommand, { id: draft.id, draft: true, t }));
+        } }));
     }
 
     function Dashboard({ t }) {
@@ -451,7 +619,8 @@ window.__ModuleLoader__.load({
       ];
       return h('div', { className: 'm2-page' }, h('style', null, styles),
         selection && h(DetailDialog, { key: selection.id, selection, fallback: heading, dismiss, timeZone: snapshot?.timeZone, t }),
-        obsidianTrigger && h(ObsidianDialog, { trigger: obsidianTrigger, t, dismiss: () => setObsidianTrigger(null) }),
+        obsidianTrigger && h(ObsidianDialog, { trigger: obsidianTrigger, t,
+          dismiss: () => setObsidianTrigger(null), onBindingChange: refresh }),
         h('div', { className: 'm2-wrap' },
           h('header', { className: 'm2-heading' },
             h('div', null, h('div', { className: 'm2-kicker' }, t('panel')), h('h1', { ref: heading, tabIndex: -1 }, t('heading')),
@@ -466,6 +635,7 @@ window.__ModuleLoader__.load({
           !snapshot && loading && h('div', { className: 'm2-notice', role: 'status' }, t('loading')),
           snapshot && !snapshot.initialized && h('div', { className: 'm2-notice' },
             h('h2', null, t('emptyTitle')), h('p', { className: 'm2-subtle' }, t('emptyText'))),
+          h(ObsidianInbox, { t, timeZone: snapshot?.timeZone, request }),
           snapshot && h(ReactFragment, null,
             h('section', { className: 'm2-stats', 'aria-label': t('panel') }, metrics.map(([label, value, suffix]) =>
               h('div', { className: 'm2-stat', key: label }, h('span', { className: 'm2-subtle' }, t(label)),

@@ -183,6 +183,7 @@ test('Obsidian sync chooses a vault, requires submission, and remembers successf
   const storage = new Map();
   const client = mountClient(async (url, request) => {
     if (url.endsWith('/dashboard')) return json(snapshot);
+    if (request.method === 'GET') return json({ vaultPath: null });
     posts.push({ url, method: request.method, credentials: request.credentials, body: JSON.parse(request.body) });
     return posts.length === 1
       ? { ok: false, json: async () => ({ error: 'invalid_vault' }) }
@@ -230,5 +231,81 @@ test('Obsidian sync chooses a vault, requires submission, and remembers successf
   const reopened = open();
   assert.equal(find(reopened.render(), entry => entry.type === 'input').props.value, vaultPath);
   reopened.dispose();
+  dashboard.dispose();
+});
+
+test('the bound vault loads from the host and a delayed response preserves edits', async () => {
+  const binding = resolveLater();
+  const hostVault = 'C:\\Study\\Host Vault';
+  const enteredVault = 'C:\\Study\\New Vault';
+  const client = mountClient(async path =>
+    path.endsWith('/dashboard') ? json(snapshot) : binding.promise);
+  const dashboard = client.start();
+  dashboard.render();
+  dashboard.commit();
+  const trigger = { isConnected: false };
+  function open() {
+    button(dashboard.render(), 'obsidianSync').props.onClick({ currentTarget: trigger });
+    const element = find(dashboard.render(), entry => entry.props?.trigger === trigger);
+    const modal = client.mount(element.type, element.props);
+    const tree = modal.render();
+    tree.props.ref.current = { showModal() {}, close() {} };
+    find(tree, entry => entry.type === 'input').props.ref.current = { focus() {} };
+    modal.commit();
+    return modal;
+  }
+  const edited = open();
+  find(edited.render(), entry => entry.type === 'input').props.onChange({ currentTarget: { value: enteredVault } });
+  binding.resolve(json({ vaultPath: hostVault }));
+  await setImmediate();
+  assert.equal(find(edited.render(), entry => entry.type === 'input').props.value, enteredVault);
+  edited.dispose();
+
+  const automatic = open();
+  await setImmediate();
+  assert.equal(find(automatic.render(), entry => entry.type === 'input').props.value, hostVault);
+  assert.ok(find(automatic.render(), entry => entry === 'obsidianAutomatic'));
+  automatic.dispose();
+  dashboard.dispose();
+});
+
+test('the Obsidian inbox sends work only after an explicit grading click', async () => {
+  const draftId = '307530c0-4ec8-4d70-a558-6637fbea1141';
+  const outgoing = resolveLater();
+  const posts = [];
+  const client = mountClient(async (path, request) => {
+    if (path.endsWith('/dashboard')) return json(snapshot);
+    if (request.method === 'GET') return json({ available: true, drafts: [{
+      id: draftId, reviewId: 'R-0001', title: '极限作答',
+      submittedAt: '2026-12-01T03:00:00Z', answerPreview: '由等价无穷小得 1',
+    }] });
+    posts.push({ path, body: JSON.parse(request.body) });
+    return outgoing.promise;
+  });
+  const dashboard = client.start();
+  dashboard.render();
+  dashboard.commit();
+  await setImmediate();
+  const card = find(dashboard.render(), entry => entry.type?.name === 'ObsidianInbox');
+  const inbox = client.mount(card.type, card.props);
+  inbox.render();
+  inbox.commit();
+  await setImmediate();
+  function firstRow() {
+    const list = find(inbox.render(), entry => entry.props?.rows?.length === 1);
+    return list.props.render(list.props.rows[0]);
+  }
+  assert.ok(find(firstRow(), entry => entry === '由等价无穷小得 1'));
+  assert.deepEqual(posts, []);
+
+  const send = button(firstRow(), 'obsidianInboxSend').props.onClick;
+  const started = send();
+  await send();
+  assert.deepEqual(posts, [{ path: 'api/dsh-math2-study/obsidian-inbox', body: { draftId } }]);
+  assert.equal(button(firstRow(), 'obsidianInboxSend').props.disabled, true);
+  outgoing.resolve(json({ sessionId: 'session-exam', accepted: true }));
+  await started;
+  assert.ok(find(firstRow(), entry => entry === 'obsidianInboxAccepted'));
+  inbox.dispose();
   dashboard.dispose();
 });

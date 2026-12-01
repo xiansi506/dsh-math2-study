@@ -1,5 +1,6 @@
 import { mkdirSync, statSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 
 export const chapters = [
@@ -245,6 +246,34 @@ function hasSpacedEvidence(independent, timeZone) {
 
 const reviewQuestionId = review => review.assignedQuestionId ?? review.questionId;
 const reviewOpen = review => review.status === 'pending' || review.status === 'needs_review';
+export const obsidianDraftIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const obsidianSourcePrefix = 'obsidian-draft:';
+
+function reviewAssignment(review, question) {
+  return createHash('sha256').update(JSON.stringify([
+    review.id, review.questionId, question.id, question.createdAt, question.statement,
+    review.scheduledRevision, review.assignedAt ?? review.createdAt,
+  ])).digest('hex');
+}
+
+function obsidianDraftContext(data, draft) {
+  if (typeof draft.id !== 'string' || !obsidianDraftIdPattern.test(draft.id)) throw new Error('Obsidian 作答编号无效');
+  const sourceKey = obsidianSourcePrefix + draft.id;
+  const previous = data.attempts.find(attempt => attempt.sourceKey === sourceKey);
+  if (previous) {
+    if (previous.questionId !== draft.questionId || previous.answer !== draft.answer ||
+        previous.obsidianReviewId !== draft.reviewId || previous.obsidianAssignment !== draft.assignment) {
+      throw new Error('该作答编号已用于不同内容，请在 Obsidian 重新提交');
+    }
+    return { previous, sourceKey };
+  }
+  const review = find(data.reviews, draft.reviewId, '复习任务');
+  const question = find(data.questions, reviewQuestionId(review), '复习题目');
+  if (!reviewOpen(review) || draft.questionId !== question.id || draft.assignment !== reviewAssignment(review, question)) {
+    throw new Error('复习任务已完成或已换题，请在 Obsidian 刷新后重做');
+  }
+  return { review, question, sourceKey };
+}
 
 function eligibleReviewEvidence(attempt, review, timeZone) {
   if (attempt.questionId !== reviewQuestionId(review) || attempt.result === 'unverified' ||
@@ -304,6 +333,43 @@ function planReview(data, input, stamp) {
   return { reviewId: review.id };
 }
 
+function completeReview(data, review, attempt, stamp) {
+  if (!reviewOpen(review) || !eligibleReviewEvidence(attempt, review, data.profile.timeZone ?? defaultTimeZone) ||
+      reviewEvidenceAlreadyUsed(data.reviews, review.id, attempt.id)) {
+    throw new Error('任务需要一条排期后完成、已核验且未用于其他任务的指定题作答');
+  }
+  Object.assign(review, { status: 'completed', attemptId: attempt.id, completedAt: stamp });
+  return { reviewId: review.id };
+}
+
+function recordObsidianReview(data, input, stamp) {
+  const draft = record(input.draft, 'Obsidian 作答');
+  const grade = record(input.grade, '批改结论');
+  const { previous, sourceKey, review, question } = obsidianDraftContext(data, draft);
+  if (previous) return { replay: previous.receipt };
+  const result = choice(grade.result, results, '作答结果');
+  const hints = draft.usedHints === false ? 0 : draft.usedHints === true ? 1 : null;
+  const { attemptId, errorId } = recordAttempt(data, {
+    questionId: question.id, sourceKey, answer: draft.answer, occurredAt: draft.submittedAt, result,
+    ...(hints === null ? {} : { hints }), diagnostic: grade.diagnostic, confirmedCause: grade.confirmedCause,
+  }, stamp);
+  const attempt = find(data.attempts, attemptId, '作答');
+  attempt.obsidianReviewId = review.id;
+  attempt.obsidianAssignment = draft.assignment;
+  const reviewCompleted = result !== 'unfinished' && result !== 'unverified';
+  let nextReview = null;
+  if (reviewCompleted) {
+    completeReview(data, review, attempt, stamp);
+    nextReview = sortedReviews(data.reviews.filter(entry => entry.questionId === review.questionId && reviewOpen(entry)))[0];
+    if (!nextReview && grade.next !== undefined) {
+      const { reviewId } = planReview(data, { ...record(grade.next, '下次复习'), reviewId: undefined, questionId: review.questionId }, stamp);
+      nextReview = find(data.reviews, reviewId, '下次复习');
+    }
+  }
+  return { questionId: question.id, attemptId, errorId, reviewId: review.id, reviewCompleted,
+    nextReviewId: nextReview?.id ?? null, nextDue: nextReview?.due ?? null };
+}
+
 function applyChange(data, action, payload, stamp) {
   const input = record(payload, '参数');
   switch (action) {
@@ -315,6 +381,8 @@ function applyChange(data, action, payload, stamp) {
     }
     case 'record_attempt':
       return recordAttempt(data, input, stamp);
+    case 'record_obsidian_review':
+      return recordObsidianReview(data, input, stamp);
     case 'correct_attempt': {
       const attempt = find(data.attempts, input.attemptId, '作答');
       const question = find(data.questions, attempt.questionId, '题目');
@@ -348,12 +416,7 @@ function applyChange(data, action, payload, stamp) {
     case 'complete_review': {
       const review = find(data.reviews, input.reviewId, '复习任务');
       const attempt = find(data.attempts, input.attemptId, '作答');
-      if (!reviewOpen(review) || !eligibleReviewEvidence(attempt, review, data.profile.timeZone ?? defaultTimeZone) ||
-          reviewEvidenceAlreadyUsed(data.reviews, review.id, attempt.id)) {
-        throw new Error('任务需要一条排期后完成、已核验且未用于其他任务的指定题作答');
-      }
-      Object.assign(review, { status: 'completed', attemptId: attempt.id, completedAt: stamp });
-      return { reviewId: review.id };
+      return completeReview(data, review, attempt, stamp);
     }
     case 'save_hint': {
       const question = find(data.questions, input.questionId, '题目');
@@ -423,10 +486,11 @@ function reviewSummary(review, question) {
   };
 }
 
-function obsidianSnapshotOf(data) {
+function obsidianSnapshotOf(data, scope) {
   const zone = data.profile.timeZone ?? defaultTimeZone;
   const included = new Set(data.errors.map(error => error.questionId));
   const questions = new Map(data.questions.map(question => [question.id, question]));
+  const reviewById = new Map(data.reviews.map(review => [review.id, review]));
   const reviews = new Map();
   for (const review of data.reviews) {
     included.add(review.questionId);
@@ -437,14 +501,38 @@ function obsidianSnapshotOf(data) {
     }
   }
   const attempts = new Map();
+  const feedback = {};
   for (const attempt of data.attempts) {
     if (wrongResults.has(attempt.result)) included.add(attempt.questionId);
     const rows = attempts.get(attempt.questionId) ?? [];
     rows.push(attempt);
     attempts.set(attempt.questionId, rows);
+    const review = reviewById.get(attempt.obsidianReviewId);
+    if (!review || !attempt.sourceKey?.startsWith(obsidianSourcePrefix)) continue;
+    const draftId = attempt.sourceKey.slice(obsidianSourcePrefix.length);
+    feedback[draftId] = {
+      reviewId: review.id, attemptId: attempt.id, result: attempt.result,
+      diagnostic: attempt.diagnostic, confirmedCause: attempt.confirmedCause,
+      reviewCompleted: review.status === 'completed' && review.attemptId === attempt.id,
+      nextDue: attempt.receipt?.nextDue ?? null,
+    };
+    if (review.questionId !== attempt.questionId) {
+      const originalRows = attempts.get(review.questionId) ?? [];
+      originalRows.push(attempt);
+      attempts.set(review.questionId, originalRows);
+    }
   }
   return {
     revision: data.revision,
+    reviewQueue: {
+      version: 1, kind: 'dsh-math2-review-queue', scope, revision: data.revision,
+      tasks: sortedReviews(data.reviews.filter(reviewOpen)).map(review => {
+        const assigned = questions.get(reviewQuestionId(review));
+        return { ...reviewSummary(review, assigned), questionId: review.questionId, assignedQuestionId: assigned.id,
+          statement: assigned.statement, assignment: reviewAssignment(review, assigned) };
+      }),
+      results: feedback,
+    },
     questions: data.questions.filter(question => included.has(question.id)).map(question => {
       const { id, title, chapter, statement, source, sourceNumber, createdAt } = question;
       const review = reviews.get(id);
@@ -454,6 +542,7 @@ function obsidianSnapshotOf(data) {
         attempts: recentAttempts(attempts.get(id) ?? [], zone).map(attempt => ({
           id: attempt.id, result: attempt.result, date: dayOfOccurrence(attemptTimes(attempt).occurredAt, zone),
           answer: attempt.answer, diagnostic: attempt.diagnostic ?? null, confirmedCause: attempt.confirmedCause ?? null,
+          ...(attempt.questionId === id ? {} : { variantQuestionId: attempt.questionId }),
         })),
         review: review ? {
           id: review.id, status: review.status, due: review.due, priority: review.priority, minutes: review.minutes,
@@ -539,6 +628,7 @@ function fingerprint(value) {
 }
 
 export function createStudyStore(file) {
+  const scope = createHash('sha256').update(resolve(file)).digest('hex');
   function read() {
     let size;
     try { size = statSync(file).size; } catch (error) {
@@ -555,7 +645,16 @@ export function createStudyStore(file) {
 
   return {
     dashboard: (now = new Date()) => dashboardOf(read(), now),
-    readObsidianSnapshot: () => obsidianSnapshotOf(read()),
+    readObsidianSnapshot: () => obsidianSnapshotOf(read(), scope),
+    readObsidianDraft(draft) {
+      const { previous, review, question } = obsidianDraftContext(read(), draft);
+      if (previous) return { draftId: draft.id, alreadyGraded: true, attempt: attemptRecord(previous), receipt: previous.receipt };
+      return {
+        draftId: draft.id, reviewId: review.id, questionId: question.id, originalQuestionId: review.questionId,
+        title: review.title ?? question.title ?? question.id, statement: question.statement, knownSolution: question.solution ?? null,
+        answer: draft.answer, usedHints: draft.usedHints, submittedAt: draft.submittedAt,
+      };
+    },
     readDashboardDetail(id) {
       if (typeof id !== 'string' || !/^[AR]-\d{4,}$/.test(id)) return null;
       const data = read();
@@ -646,7 +745,9 @@ export function createStudyStore(file) {
             data.updatedAt = stamp;
             data.format = 1;
             receipt = { ...result, revision: data.revision, transactionId: `TX-${stamp.slice(0, 10).replaceAll('-', '')}-${String(data.revision).padStart(4, '0')}` };
-            if (action === 'record_attempt') find(data.attempts, result.attemptId, '作答').receipt = receipt;
+            if (action === 'record_attempt' || action === 'record_obsidian_review') {
+              find(data.attempts, result.attemptId, '作答').receipt = receipt;
+            }
             db.prepare('INSERT INTO study (id, payload) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET payload = excluded.payload')
               .run(JSON.stringify(data));
           }

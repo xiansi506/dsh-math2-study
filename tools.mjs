@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { createStudyStore } from './study.mjs';
 import { databasePath } from './index.mjs';
+import { readObsidianVault } from './obsidian-binding.mjs';
+import { loadObsidianDraft } from './obsidian-inbox.mjs';
 
 export const name = 'math2-study-tools';
 export const inject = ['tools'];
@@ -17,6 +19,7 @@ const operations = {
   initialize: '{}',
   save_question: '{statement, chapter, title?, sourceType?, source?, sourceNumber?, pending?, internalSolution?}',
   record_attempt: '{questionId 或 question, sourceKey, answer, result, hints?, diagnostic?, confirmedCause?, seconds?, occurredAt?}',
+  record_obsidian_review: '{draftId, token, result, diagnostic, confirmedCause?, next?: {due, minutes, priority?, assignedQuestionId?}}',
   correct_attempt: '{attemptId, reason, result?, diagnostic?, confirmedCause?, occurredAt?}',
   set_coverage: '{chapter, coverage, evidence}',
   set_mastery: '{chapter, target: 知识点/方法/公式名称, level, evidence: [A-ID], note}',
@@ -40,7 +43,9 @@ function argumentsObject(args) {
 }
 
 export function apply(ctx) {
-  const store = createStudyStore(databasePath());
+  const file = databasePath();
+  const store = createStudyStore(file);
+  const obsidianDraft = id => loadObsidianDraft(readObsidianVault(file), id);
   ctx.tools.register({
     name: 'math2_read',
     description: '只读查询学习看板、到期复习、题目、作答记录或教学技能。缺省返回学习概览。',
@@ -54,10 +59,15 @@ export function apply(ctx) {
       offset: { type: 'integer', description: '列表下一页偏移量，默认 0' },
       today: str('查询到期复习时可传截止日期 YYYY-MM-DD，默认为用户时区的今天'),
       operations: { type: 'boolean', description: '返回写入操作的参数及可选值' },
+      obsidianDraftId: str('用户提交的 Obsidian 待批改作答 UUID，仅在其要求批改此作答时使用'),
     } },
     output,
     async execute(args) {
       const input = argumentsObject(args);
+      if (input.obsidianDraftId !== undefined) {
+        const { draft, token } = await obsidianDraft(input.obsidianDraftId);
+        return { ...store.readObsidianDraft(draft), token };
+      }
       if (input.skill !== undefined) {
         const file = skills.get(input.skill);
         if (!file) throw new Error('未知技能编号');
@@ -76,6 +86,7 @@ export function apply(ctx) {
           occurredAt: '实际作答时间。刚完成可省略。补录用带时区的 ISO 时间或 YYYY-MM-DD；过去日期未知时传 null。更正作答时省略则保留原日期。',
           assignedQuestionId: '复习实际要做的题目编号。安排变式时 questionId 仍为原题，assignedQuestionId 为已保存的变式 Q-ID。',
           complete_review: '使用本任务指定题目在排期后完成的已核验 A-ID。同日补录需确认实际时刻。同一次作答只能用于一个复习任务。',
+          record_obsidian_review: '使用 math2_read(obsidianDraftId) 返回的 token。按用户说明的提示使用情况批改，未知时不可判独立正确；未完成或未核验时任务保留。可在同一事务中安排下次复习。',
         },
       };
       if (input.id !== undefined && (typeof input.id !== 'string' || input.id.length > 80)) throw new Error('记录 ID 无效');
@@ -95,6 +106,18 @@ export function apply(ctx) {
       const input = argumentsObject(args);
       argumentsObject(input.data);
       execution.signal?.throwIfAborted();
+      if (input.action === 'record_obsidian_review') {
+        const { draftId, token: expectedToken, result, diagnostic, confirmedCause, next } = input.data;
+        const { draft, token } = await obsidianDraft(draftId);
+        execution.signal?.throwIfAborted();
+        if (token !== expectedToken) throw new Error('Obsidian 作答内容已变化，请重新读取后批改');
+        const previous = store.readObsidianDraft(draft);
+        if (previous.alreadyGraded) return previous.receipt;
+        if (typeof diagnostic !== 'string' || !diagnostic.trim()) throw new Error('请填写有作答证据的批改说明');
+        return store.change('obsidian-grade:' + draftId, input.action, {
+          draft, grade: { result, diagnostic, confirmedCause, next },
+        });
+      }
       const callId = input.operationId ?? execution.callId;
       if (!callId) throw new Error('缺少可追溯的请求标识');
       return store.change(callId, input.action, input.data);

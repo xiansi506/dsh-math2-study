@@ -1,0 +1,63 @@
+.dsh-math2-review h2 {
+  margin-block: 0 0.75em;
+}
+
+.dsh-math2-review .dsh-math2-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.dsh-math2-review .dsh-math2-task-list {
+  display: grid;
+  gap: 6px;
+  margin-block: 8px 12px;
+}
+
+.dsh-math2-review button.dsh-math2-task {
+  display: grid;
+  gap: 3px;
+  height: auto;
+  text-align: left;
+  justify-content: start;
+  white-space: normal;
+  padding: 7px 9px;
+}
+
+.dsh-math2-review button.dsh-math2-task[aria-pressed="true"] {
+  border: 1px solid var(--interactive-accent);
+  color: var(--text-accent);
+}
+
+.dsh-math2-review small,
+.dsh-math2-review .dsh-math2-meta {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.dsh-math2-review .dsh-math2-statement {
+  overflow-wrap: anywhere;
+  margin-block: 8px;
+}
+
+.dsh-math2-review .dsh-math2-answer,
+.dsh-math2-review .dsh-math2-hints {
+  display: grid;
+  gap: 4px;
+  margin-block: 8px;
+}
+
+.dsh-math2-review textarea,
+.dsh-math2-review .dsh-math2-handoff input {
+  width: 100%;
+}
+
+.dsh-math2-review .dsh-math2-handoff .dsh-math2-actions {
+  margin-block: 8px;
+}
+
+.dsh-math2-review .dsh-math2-receipts p {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
